@@ -1,0 +1,9 @@
+export type Role = 'customer' | 'seller';
+export type User = {user_id:number;username:string;full_name:string;phone:string;address:string;role:Role};
+export type Species = {species_id:number;species_name:string;description:string};
+export type Fish = {stingray_id:number;species_id:number;species_name:string;gender:string;size_cm:number;price_satang:number;status:string;health:string;image_path:string|null;video_path:string|null;description:string};
+export type OrderItem = Fish & {order_item_id:number;price_satang:number};
+export type Order = {order_id:number;customer_id:number;full_name:string;phone:string;order_date:string;total_satang:number;shipping_address:string;requested_date:string;receiving_method:string;order_status:string;reservation_expiry:string;items:OrderItem[];payment:Payment|null;delivery:Delivery|null;refund:Refund|null};
+export type Payment = {payment_id:number;amount_satang:number;payment_status:string;evidence_path:string;payment_date:string;verified_at:string|null};
+export type Delivery = {delivery_status:string;delivery_method:string;scheduled_date:string;route:string|null;dropoff_point:string|null;shipped_at:string;received_at:string|null};
+export type Refund = {refund_id:number;amount_satang:number;refund_status:string;evidence_path:string|null;refunded_at:string|null};
