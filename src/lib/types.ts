@@ -14,3 +14,8 @@ export type OrderScope = 'all'|'payments'|'refunds';
 export type OrdersPage = {orders:Order[];total:number;page:number;page_size:number;pages:number};
 export type WorkQueue = {pending_payments:number;packing_orders:number;pending_refunds:number};
 export type Data = {user:User|null;catalog:Fish[];species:Species[];cart:Fish[];orders:Order[];notifications:Notice[];schedule:{schedule_date:string;is_available:boolean}[];settings:Settings;report:Report|null;inventory:Fish[];audit:{audit_id:number;full_name:string;entity_name:string;entity_id:number;action:string;created_at:string}[];local_demo:boolean;work_queue:WorkQueue|null};
+export const statusLabels:Record<string,string>={available:'พร้อมขาย',reserved:'ถูกจอง',sold:'ขายแล้ว',inactive:'พักการขาย',pending_payment:'รอชำระเงิน',paid:'ชำระแล้ว',packing:'กำลังแพ็ค',ready:'พร้อมส่งมอบ',shipping:'กำลังส่งมอบ',delivered:'ส่งมอบแล้ว',completed:'สำเร็จ',cancelled:'ยกเลิก',pending:'รอตรวจสอบ',verified:'ตรวจผ่าน',failed:'ไม่ผ่าน',handed_to_carrier:'ส่งให้ บขส. แล้ว',packed:'พร้อมรับที่ร้าน',healthy:'สุขภาพพร้อม',unfit:'สุขภาพไม่พร้อม'};
+export const methodLabels:Record<string,string>={pickup:'รับที่ร้าน',self_delivery:'คนขายจัดส่ง',bus:'ส่งผ่าน บขส.'};
+export const money=(n:number)=>new Intl.NumberFormat('th-TH',{style:'currency',currency:'THB',maximumFractionDigits:2}).format(n/100);
+export const dateOnly=(s:string)=>new Date(s.slice(0,10)+'T12:00:00+07:00').toLocaleDateString('th-TH',{day:'numeric',month:'short',year:'numeric'});
+export const today=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Bangkok',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
