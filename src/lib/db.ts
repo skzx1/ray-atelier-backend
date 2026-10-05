@@ -14,3 +14,25 @@ class PgConnection implements DB {
   }
 }
 export function pgDatabase(pool:Pool):DB{return new PgConnection(pool);}
+let instance:Promise<DB>|undefined;
+export async function database():Promise<DB> {
+  if(!instance) instance=(async()=>{
+    if(process.env.DATABASE_URL) {
+      const url=new URL(process.env.DATABASE_URL);
+      if(!['postgres:','postgresql:'].includes(url.protocol)) throw new Error('DATABASE_URL must be PostgreSQL');
+      if(url.hostname.endsWith('.neon.tech'))url.searchParams.set('sslmode','verify-full');
+      const pool=new Pool({connectionString:url.toString(),max:5,idleTimeoutMillis:10000,connectionTimeoutMillis:10000});
+      pool.on('error',()=>console.error('Database connection interrupted'));
+      return new PgConnection(pool);
+    }
+    if(process.env.LOCAL_DEMO==='1' && process.env.NODE_ENV!=='production' && !process.env.VERCEL) {
+      const {PGlite}=await import('@electric-sql/pglite');
+      const dataPath=process.env.LOCAL_DEMO_PATH||'.local-data/demo-db';
+      await mkdir(dirname(dataPath),{recursive:true});
+      const p=new PGlite(dataPath);
+      return pgliteAdapter(p);
+    }
+    throw new Error('DATABASE_NOT_CONFIGURED');
+  })();
+  return instance;
+}
