@@ -36,3 +36,8 @@ export async function database():Promise<DB> {
   })();
   return instance;
 }
+export function pgliteAdapter(p:{query:(sql:string,args?:unknown[])=>Promise<unknown>;transaction:<T>(fn:(tx:unknown)=>Promise<T>)=>Promise<T>}):DB {
+  return {async query<T>(sql:string,args:unknown[]=[]) {const r=await p.query(sql,args) as {rows:T[];affectedRows:number};return {rows:r.rows,rowCount:r.affectedRows??r.rows.length};},
+    async transaction<T>(fn:(tx:DB)=>Promise<T>){return p.transaction(tx=>fn(pgliteAdapter(tx as typeof p)));}};
+}
+export async function one<T>(db:DB,sql:string,args:unknown[]=[]):Promise<T|undefined>{return (await db.query<T>(sql,args)).rows[0];}
