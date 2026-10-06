@@ -8,3 +8,11 @@ export class AppError extends Error {constructor(message:string,public status=40
 export async function hashPassword(password:string){const salt=randomBytes(16).toString('hex');const hash=await scrypt(password,salt,64) as Buffer;return `${salt}:${hash.toString('hex')}`;}
 export async function checkPassword(password:string,stored:string){const [salt,hex]=stored.split(':');if(!salt||!hex)return false;const hash=await scrypt(password,salt,64) as Buffer;const compare=Buffer.from(hex,'hex');return hash.length===compare.length&&timingSafeEqual(hash,compare);}
 export const digest=(s:string)=>createHash('sha256').update(s).digest('hex');
+export async function createSession(db:DB,userId:number){const token=randomBytes(32).toString('base64url');await db.query("INSERT INTO sessions(token_hash,user_id,expires_at) VALUES($1,$2,now()+interval '7 days')",[digest(token),userId]);return token;}
+export async function sessionUser(db:DB,token:string|undefined):Promise<User|null>{if(!token||token.length>100)return null;return await one<User>(db,"SELECT u.user_id,u.username,u.full_name,u.phone,u.address,u.role FROM sessions s JOIN users u USING(user_id) WHERE token_hash=$1 AND expires_at>now()",[digest(token)])??null;}
+export function requireUser(user:User|null):User {if(!user)throw new AppError('กรุณาเข้าสู่ระบบ',401);return user;}
+export function requireRole(user:User|null,role:'customer'|'seller'):User {const u=requireUser(user);if(u.role!==role)throw new AppError('คุณไม่มีสิทธิ์ทำรายการนี้',403);return u;}
+export async function rateLimit(db:DB,bucket:string,limit=12) {
+  const r=await one<{count:number}>(db,"INSERT INTO auth_attempts(bucket,count,window_start) VALUES($1,1,now()) ON CONFLICT(bucket) DO UPDATE SET count=CASE WHEN auth_attempts.window_start<now()-interval '15 minutes' THEN 1 ELSE auth_attempts.count+1 END,window_start=CASE WHEN auth_attempts.window_start<now()-interval '15 minutes' THEN now() ELSE auth_attempts.window_start END RETURNING count",[digest(bucket)]);
+  if(r!.count>limit)throw new AppError('ทำรายการถี่เกินไป กรุณาลองใหม่ใน 15 นาที',429);
+}
