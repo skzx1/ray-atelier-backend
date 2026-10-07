@@ -16,3 +16,8 @@ export async function rateLimit(db:DB,bucket:string,limit=12) {
   const r=await one<{count:number}>(db,"INSERT INTO auth_attempts(bucket,count,window_start) VALUES($1,1,now()) ON CONFLICT(bucket) DO UPDATE SET count=CASE WHEN auth_attempts.window_start<now()-interval '15 minutes' THEN 1 ELSE auth_attempts.count+1 END,window_start=CASE WHEN auth_attempts.window_start<now()-interval '15 minutes' THEN now() ELSE auth_attempts.window_start END RETURNING count",[digest(bucket)]);
   if(r!.count>limit)throw new AppError('ทำรายการถี่เกินไป กรุณาลองใหม่ใน 15 นาที',429);
 }
+export function sameOrigin(request:Request) {
+  const origin=request.headers.get('origin');
+  const expected=process.env.APP_URL||new URL(request.url).origin;
+  if(!origin||new URL(origin).origin!==new URL(expected).origin||request.headers.get('x-ray-request')!=='1')throw new AppError('คำขอไม่ถูกต้อง กรุณารีเฟรชหน้า',403);
+}
