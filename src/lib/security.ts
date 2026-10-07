@@ -21,3 +21,7 @@ export function sameOrigin(request:Request) {
   const expected=process.env.APP_URL||new URL(request.url).origin;
   if(!origin||new URL(origin).origin!==new URL(expected).origin||request.headers.get('x-ray-request')!=='1')throw new AppError('คำขอไม่ถูกต้อง กรุณารีเฟรชหน้า',403);
 }
+export const id=z.number().int().positive();
+export const text=z.string().trim().min(1).max(500);
+export const registration=z.object({username:z.string().trim().toLowerCase().regex(/^[a-z0-9_.-]{3,40}$/),password:z.string().min(10).max(128),full_name:text.max(100),phone:z.string().regex(/^0[0-9]{8,9}$/)});
+export function imageMime(bytes:Buffer){if(bytes.length<12)throw new AppError('ไฟล์รูปภาพไม่ถูกต้อง');if(bytes.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10])))return 'image/png';if(bytes[0]===255&&bytes[1]===216&&bytes[2]===255)return 'image/jpeg';if(bytes.subarray(0,4).toString()==='RIFF'&&bytes.subarray(8,12).toString()==='WEBP')return 'image/webp';throw new AppError('รองรับเฉพาะรูป JPG, PNG และ WebP');}
