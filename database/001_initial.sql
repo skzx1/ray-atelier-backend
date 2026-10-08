@@ -16,3 +16,12 @@ CREATE TABLE stingrays (
 );
 CREATE TABLE carts (cart_id serial PRIMARY KEY,user_id integer NOT NULL UNIQUE REFERENCES users);
 CREATE TABLE cart_items (cart_id integer NOT NULL REFERENCES carts ON DELETE CASCADE,stingray_id integer NOT NULL REFERENCES stingrays,PRIMARY KEY(cart_id,stingray_id));
+CREATE TABLE orders (
+ order_id serial PRIMARY KEY,customer_id integer NOT NULL REFERENCES users,order_date timestamptz NOT NULL DEFAULT now(),
+ total_satang integer NOT NULL CHECK(total_satang>0),shipping_address text NOT NULL,
+ requested_date date NOT NULL,receiving_method text NOT NULL CHECK(receiving_method IN ('pickup','self_delivery','bus')),
+ order_status text NOT NULL DEFAULT 'pending_payment' CHECK(order_status IN ('pending_payment','paid','packing','ready','shipping','delivered','completed','cancelled')),
+ reservation_expiry timestamptz NOT NULL
+);
+CREATE TABLE order_items (order_item_id serial PRIMARY KEY,order_id integer NOT NULL REFERENCES orders,stingray_id integer NOT NULL REFERENCES stingrays,price_satang integer NOT NULL CHECK(price_satang>0),UNIQUE(order_id,stingray_id));
+CREATE TABLE fish_reservations (stingray_id integer PRIMARY KEY REFERENCES stingrays,order_id integer NOT NULL REFERENCES orders,expires_at timestamptz NOT NULL);
