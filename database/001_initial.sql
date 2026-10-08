@@ -25,3 +25,16 @@ CREATE TABLE orders (
 );
 CREATE TABLE order_items (order_item_id serial PRIMARY KEY,order_id integer NOT NULL REFERENCES orders,stingray_id integer NOT NULL REFERENCES stingrays,price_satang integer NOT NULL CHECK(price_satang>0),UNIQUE(order_id,stingray_id));
 CREATE TABLE fish_reservations (stingray_id integer PRIMARY KEY REFERENCES stingrays,order_id integer NOT NULL REFERENCES orders,expires_at timestamptz NOT NULL);
+CREATE TABLE payments (
+ payment_id serial PRIMARY KEY,order_id integer NOT NULL UNIQUE REFERENCES orders,amount_satang integer NOT NULL CHECK(amount_satang>0),
+ evidence_path text NOT NULL,payment_date timestamptz NOT NULL DEFAULT now(),
+ payment_status text NOT NULL DEFAULT 'pending' CHECK(payment_status IN ('pending','verified','failed')),
+ verified_by integer REFERENCES users,verified_at timestamptz
+);
+CREATE TABLE deliveries (
+ delivery_id serial PRIMARY KEY,order_id integer NOT NULL UNIQUE REFERENCES orders,
+ delivery_method text NOT NULL CHECK(delivery_method IN ('pickup','self_delivery','bus')),
+ delivery_status text NOT NULL DEFAULT 'pending' CHECK(delivery_status IN ('pending','packed','shipping','handed_to_carrier','delivered','completed')),
+ scheduled_date date NOT NULL,route text,dropoff_point text,shipped_at timestamptz,received_at timestamptz,
+ CHECK(delivery_method!='bus' OR (length(route)>0 AND length(dropoff_point)>0))
+);
