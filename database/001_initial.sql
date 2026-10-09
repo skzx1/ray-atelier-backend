@@ -38,3 +38,12 @@ CREATE TABLE deliveries (
  scheduled_date date NOT NULL,route text,dropoff_point text,shipped_at timestamptz,received_at timestamptz,
  CHECK(delivery_method!='bus' OR (length(route)>0 AND length(dropoff_point)>0))
 );
+CREATE TABLE seller_schedule (schedule_date date PRIMARY KEY,is_available boolean NOT NULL DEFAULT false);
+CREATE TABLE notifications (notification_id serial PRIMARY KEY,user_id integer NOT NULL REFERENCES users,order_id integer REFERENCES orders,message text NOT NULL,is_read boolean NOT NULL DEFAULT false,created_at timestamptz NOT NULL DEFAULT now());
+CREATE TABLE refunds (refund_id serial PRIMARY KEY,payment_id integer NOT NULL UNIQUE REFERENCES payments,amount_satang integer NOT NULL CHECK(amount_satang>0),refund_status text NOT NULL DEFAULT 'pending' CHECK(refund_status IN ('pending','completed')),evidence_path text,refunded_at timestamptz);
+CREATE TABLE audit_logs (audit_id serial PRIMARY KEY,actor_id integer REFERENCES users,entity_name text NOT NULL,entity_id integer NOT NULL,action text NOT NULL,created_at timestamptz NOT NULL DEFAULT now());
+CREATE TABLE sessions (token_hash text PRIMARY KEY,user_id integer NOT NULL REFERENCES users ON DELETE CASCADE,expires_at timestamptz NOT NULL,created_at timestamptz NOT NULL DEFAULT now());
+CREATE TABLE auth_attempts (bucket text PRIMARY KEY,count integer NOT NULL,window_start timestamptz NOT NULL DEFAULT now());
+CREATE TABLE uploads (upload_id uuid PRIMARY KEY,owner_id integer NOT NULL REFERENCES users,purpose text NOT NULL CHECK(purpose IN ('fish','payment','refund')),mime_type text NOT NULL CHECK(mime_type IN ('image/png','image/jpeg','image/webp')),file_bytes bytea NOT NULL CHECK(octet_length(file_bytes)<=3000000),created_at timestamptz NOT NULL DEFAULT now());
+CREATE TABLE shop_settings (id integer PRIMARY KEY CHECK(id=1),settings jsonb NOT NULL);
+INSERT INTO shop_settings VALUES(1,'{"shop_name":"Ray Atelier","shop_description":"เลือกปลากระเบนตัวที่ใช่ พร้อมดูแลทุกขั้นตอนจนถึงมือคุณ","bank_name":"","account_name":"","account_number":"","contact_phone":"","pickup_address":"","accepting_orders":false}');
