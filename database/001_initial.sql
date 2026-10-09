@@ -47,3 +47,10 @@ CREATE TABLE auth_attempts (bucket text PRIMARY KEY,count integer NOT NULL,windo
 CREATE TABLE uploads (upload_id uuid PRIMARY KEY,owner_id integer NOT NULL REFERENCES users,purpose text NOT NULL CHECK(purpose IN ('fish','payment','refund')),mime_type text NOT NULL CHECK(mime_type IN ('image/png','image/jpeg','image/webp')),file_bytes bytea NOT NULL CHECK(octet_length(file_bytes)<=3000000),created_at timestamptz NOT NULL DEFAULT now());
 CREATE TABLE shop_settings (id integer PRIMARY KEY CHECK(id=1),settings jsonb NOT NULL);
 INSERT INTO shop_settings VALUES(1,'{"shop_name":"Ray Atelier","shop_description":"เลือกปลากระเบนตัวที่ใช่ พร้อมดูแลทุกขั้นตอนจนถึงมือคุณ","bank_name":"","account_name":"","account_number":"","contact_phone":"","pickup_address":"","accepting_orders":false}');
+CREATE INDEX idx_orders_customer ON orders(customer_id,order_date DESC);
+CREATE INDEX idx_orders_status ON orders(order_status);
+CREATE INDEX idx_stingrays_catalog ON stingrays(status,species_id);
+CREATE INDEX idx_notifications_user ON notifications(user_id,is_read);
+CREATE INDEX idx_reservation_order ON fish_reservations(order_id);
+CREATE INDEX idx_sessions_expiry ON sessions(expires_at);
+CREATE VIEW v_inventory AS SELECT species_id,status,count(*)::integer AS fish_count FROM stingrays GROUP BY species_id,status;
