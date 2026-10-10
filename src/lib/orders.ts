@@ -41,3 +41,21 @@ export async function hydrateOrders(db:DB,orders:Order[]):Promise<Order[]>{
  const refunds=(await db.query<Row>('SELECT r.*,p.order_id FROM refunds r JOIN payments p USING(payment_id) WHERE p.order_id=ANY($1::integer[])',[ids])).rows;
  return orders.map(o=>({...o,items:items.filter(i=>i.order_id===o.order_id) as Order['items'],payment:(payments.find(p=>p.order_id===o.order_id) as Order['payment'])??null,delivery:(deliveries.find(d=>d.order_id===o.order_id) as Order['delivery'])??null,refund:(refunds.find(r=>r.order_id===o.order_id) as Order['refund'])??null}));
 }
+export class OrderQueries {
+ constructor(private db:DB){}
+ async list(user:User|null,input:unknown={}):Promise<OrdersPage>{
+  const query=orderQuerySchema.parse(input),where=orderConditions(user,query);
+  const result=await one<{total:number}>(this.db,'SELECT count(*)::integer total FROM orders o JOIN users u ON u.user_id=o.customer_id'+where.sql,where.args);
+  const total=result!.total,pageSize=20,pages=Math.max(1,Math.ceil(total/pageSize)),page=Math.min(query.page,pages);
+  const args=[...where.args,pageSize,(page-1)*pageSize];
+  const orders=(await this.db.query<Order>(orderSelect+where.sql+` ORDER BY o.order_id DESC LIMIT $${args.length-1} OFFSET $${args.length}`,args)).rows;
+  return {orders:await hydrateOrders(this.db,orders),total,page,page_size:pageSize,pages};
+ }
+ async detail(user:User|null,orderId:unknown):Promise<Order>{
+  const u=requireUser(user),order=id.parse(orderId);
+  const args=u.role==='customer'?[order,u.user_id]:[order];
+  const o=await one<Order>(this.db,orderSelect+' WHERE o.order_id=$1'+(u.role==='customer'?' AND o.customer_id=$2':''),args);
+  if(!o)throw new AppError('ไม่พบคำสั่งซื้อ',404);
+  return (await hydrateOrders(this.db,[o]))[0];
+ }
+}
