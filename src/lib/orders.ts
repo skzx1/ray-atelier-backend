@@ -32,3 +32,12 @@ export function orderConditions(user:User|null,query:OrderQuery){
  }
  return {sql:where.length?' WHERE '+where.join(' AND '):'',args};
 }
+export async function hydrateOrders(db:DB,orders:Order[]):Promise<Order[]>{
+ if(!orders.length)return [];
+ const ids=orders.map(o=>o.order_id);
+ const items=(await db.query<Row>('SELECT s.*,i.*,s.size_cm::float8 AS size_cm,p.species_name FROM stingrays s JOIN species p USING(species_id) JOIN order_items i USING(stingray_id) WHERE order_id=ANY($1::integer[]) ORDER BY order_item_id',[ids])).rows;
+ const payments=(await db.query<Row>('SELECT * FROM payments WHERE order_id=ANY($1::integer[])',[ids])).rows;
+ const deliveries=(await db.query<Row>('SELECT * FROM deliveries WHERE order_id=ANY($1::integer[])',[ids])).rows;
+ const refunds=(await db.query<Row>('SELECT r.*,p.order_id FROM refunds r JOIN payments p USING(payment_id) WHERE p.order_id=ANY($1::integer[])',[ids])).rows;
+ return orders.map(o=>({...o,items:items.filter(i=>i.order_id===o.order_id) as Order['items'],payment:(payments.find(p=>p.order_id===o.order_id) as Order['payment'])??null,delivery:(deliveries.find(d=>d.order_id===o.order_id) as Order['delivery'])??null,refund:(refunds.find(r=>r.order_id===o.order_id) as Order['refund'])??null}));
+}
