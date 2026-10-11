@@ -58,4 +58,13 @@ export class OrderQueries {
   if(!o)throw new AppError('ไม่พบคำสั่งซื้อ',404);
   return (await hydrateOrders(this.db,[o]))[0];
  }
+ async csv(user:User|null,input:unknown={}):Promise<string>{
+  requireRole(user,'seller');const query=orderQuerySchema.parse(input),where=orderConditions(user,query);
+  const rows=(await this.db.query<Order>(orderSelect+where.sql+' ORDER BY o.order_id DESC',where.args)).rows;
+  const values=[['หมายเลข','วันที่','ลูกค้า','ยอดบาท','สถานะ','วิธีรับ'],...rows.map(o=>[
+   'RAY-'+String(o.order_id).padStart(5,'0'),new Date(o.order_date).toLocaleString('th-TH',{timeZone:'Asia/Bangkok'}),o.full_name,(o.total_satang/100).toFixed(2),statusLabels[o.order_status],methodLabels[o.receiving_method]
+  ])];
+  return '\uFEFF'+values.map(row=>row.map(csvCell).join(',')).join('\r\n')+'\r\n';
+ }
 }
+export function csvCell(value:unknown){let s=String(value??'');if(/^[\s]*[=+@-]/.test(s))s="'"+s;return '"'+s.replaceAll('"','""')+'"';}
