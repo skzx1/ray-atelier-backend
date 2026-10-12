@@ -32,4 +32,25 @@ export class Store {
   await tx.query("UPDATE stingrays SET status=CASE WHEN health='healthy' THEN 'available' ELSE 'inactive' END WHERE stingray_id IN(SELECT stingray_id FROM order_items WHERE order_id=$1)",[o.order_id]);
   await this.notify(tx,o,reason+(p?.payment_status==='verified'?' · รอคนขายคืนเงิน':''));await this.audit(tx,actor,'orders',o.order_id,reason);
  }
+ async action(user:User|null,action:string,input:unknown):Promise<Row> {
+  const b=z.record(z.string(),z.unknown()).parse(input);
+  const u=requireUser(user);
+  if(isDemoAccount(u.username)){
+   if(!(await this.settings()).demo_mode)throw new AppError('บัญชีทดลองใช้งานได้เฉพาะร้านสาธิต',403);
+   if(['password','profile','settings'].includes(action))throw new AppError('ข้อมูลบัญชีและการตั้งค่าร้านสาธิตถูกล็อกไว้สำหรับผู้ทดลองทุกคน',403);
+  }
+  if(action==='password') {
+   const d=z.object({current_password:z.string().min(1).max(128),new_password:z.string().min(10).max(128)}).parse(b);
+   await this.db.transaction(async tx=>{const account=await one<{password_hash:string}>(tx,'SELECT password_hash FROM users WHERE user_id=$1 FOR UPDATE',[u.user_id]);if(!account||!await checkPassword(d.current_password,account.password_hash))throw new AppError('รหัสผ่านเดิมไม่ถูกต้อง');await tx.query('UPDATE users SET password_hash=$1 WHERE user_id=$2',[await hashPassword(d.new_password),u.user_id]);await tx.query('DELETE FROM sessions WHERE user_id=$1',[u.user_id]);await this.audit(tx,u.user_id,'users',u.user_id,'password_change');});return {};
+  }
+  if(action==='profile') {const p=z.object({full_name:text.max(100),phone:z.string().regex(/^0[0-9]{8,9}$/),address:text}).parse(b);await this.db.query('UPDATE users SET full_name=$1,phone=$2,address=$3 WHERE user_id=$4',[p.full_name,p.phone,p.address,u.user_id]);return {};}
+  if(action==='notification_read'){const notice=id.parse(b.id);await this.db.query('UPDATE notifications SET is_read=true WHERE notification_id=$1 AND user_id=$2',[notice,u.user_id]);return {};}
+  if(action==='cart_add'||action==='cart_remove'){
+   requireRole(u,'customer');const fish=id.parse(b.id);
+   await this.db.transaction(async tx=>{const c=await one<Row>(tx,'SELECT cart_id FROM carts WHERE user_id=$1 FOR UPDATE',[u.user_id]);
+    if(action==='cart_add'){const f=await one<Row>(tx,"SELECT stingray_id FROM stingrays WHERE stingray_id=$1 AND status='available' AND health='healthy' FOR SHARE",[fish]);if(!f)throw new AppError('ปลาตัวนี้ไม่พร้อมขายแล้ว');await tx.query('INSERT INTO cart_items(cart_id,stingray_id) VALUES($1,$2) ON CONFLICT DO NOTHING',[c!.cart_id,fish]);}
+    else await tx.query('DELETE FROM cart_items WHERE cart_id=$1 AND stingray_id=$2',[c!.cart_id,fish]);
+   });return {};
+  }
+ }
 }
