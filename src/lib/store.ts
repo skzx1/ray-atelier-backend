@@ -19,4 +19,17 @@ export class Store {
   if(data.method==='self_delivery') {const s=await one<Row>(tx,'SELECT is_available FROM seller_schedule WHERE schedule_date=$1 FOR SHARE',[data.date]);if(!s?.is_available)throw new AppError('คนขายไม่ว่างในวันที่เลือก กรุณาเลือกวันอื่นหรือวิธีรับอื่น');}
  }
  async uploadPath(tx:DB,user:User,path:string|null,purpose:string){if(!path)throw new AppError('กรุณาแนบรูปภาพ');const m=path.match(/^\/api\/files\/([0-9a-f-]{36})$/i);if(!m)throw new AppError('รูปภาพไม่ถูกต้อง');const f=await one<Row>(tx,'SELECT owner_id,purpose FROM uploads WHERE upload_id=$1',[m[1]]);if(!f||f.owner_id!==user.user_id||f.purpose!==purpose)throw new AppError('ไม่มีสิทธิ์ใช้ไฟล์นี้',403);return path;}
+ async expire(){return this.db.transaction(async tx=>{
+  const orders=(await tx.query<Row>("SELECT o.* FROM orders o WHERE order_status='pending_payment' AND reservation_expiry<now() AND NOT EXISTS(SELECT 1 FROM payments p WHERE p.order_id=o.order_id AND p.payment_status IN ('pending','verified')) ORDER BY order_id FOR UPDATE SKIP LOCKED LIMIT 100")).rows;
+  for(const o of orders)await this.cancelLocked(tx,null,o,'หมดเวลาจอง');return orders.length;
+ });}
+ async cancelLocked(tx:DB,actor:number|null,o:Row,reason:string){
+  const p=await one<Row>(tx,'SELECT * FROM payments WHERE order_id=$1',[o.order_id]);
+  if(p?.payment_status==='pending')throw new AppError('มีหลักฐานรอตรวจ กรุณาตรวจหลักฐานก่อนยกเลิก');
+  if(p?.payment_status==='verified')await tx.query('INSERT INTO refunds(payment_id,amount_satang) VALUES($1,$2)',[p.payment_id,p.amount_satang]);
+  await tx.query("UPDATE orders SET order_status='cancelled' WHERE order_id=$1",[o.order_id]);
+  await tx.query('DELETE FROM fish_reservations WHERE order_id=$1',[o.order_id]);
+  await tx.query("UPDATE stingrays SET status=CASE WHEN health='healthy' THEN 'available' ELSE 'inactive' END WHERE stingray_id IN(SELECT stingray_id FROM order_items WHERE order_id=$1)",[o.order_id]);
+  await this.notify(tx,o,reason+(p?.payment_status==='verified'?' · รอคนขายคืนเงิน':''));await this.audit(tx,actor,'orders',o.order_id,reason);
+ }
 }
