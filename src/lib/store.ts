@@ -1,0 +1,22 @@
+import { z } from 'zod';
+import { one, type DB } from './db';
+import { AppError, id, text, requireRole, requireUser, hashPassword, checkPassword } from './security';
+import { today, type User, type Order, type Settings, type Data, type Fish, type Species, type Notice, type Report } from './types';
+import {hydrateOrders} from './orders';
+import {isDemoAccount} from './demo';
+type Row=Record<string,any>;
+const receiving=z.object({method:z.enum(['pickup','self_delivery','bus']),date:z.string().regex(/^\d{4}-\d{2}-\d{2}$/),address:text});
+const fishInput=z.object({species_id:id,gender:z.enum(['male','female','unknown']),size_cm:z.number().positive().max(300),price_satang:z.number().int().positive().max(200000000),description:z.string().trim().max(2000),image_path:z.string().nullable(),video_path:z.union([z.literal(''),z.url().refine(s=>s.startsWith('https://'),'ใช้ URL แบบ https')]).nullable(),health:z.enum(['healthy','unfit']),status:z.enum(['available','inactive'])});
+export class Store {
+ constructor(public db:DB){}
+ async audit(tx:DB,actor:number|null,entity:string,entityId:number,action:string){await tx.query('INSERT INTO audit_logs(actor_id,entity_name,entity_id,action) VALUES($1,$2,$3,$4)',[actor,entity,entityId,action]);}
+ async notify(tx:DB,o:Row,message:string){await tx.query('INSERT INTO notifications(user_id,order_id,message) VALUES($1,$2,$3)',[o.customer_id,o.order_id,message]);}
+ async settings(tx=this.db){return (await one<{settings:Settings}>(tx,'SELECT settings FROM shop_settings WHERE id=1'))!.settings;}
+ async lockOrder(tx:DB,user:User,orderId:number){const o=await one<Row>(tx,'SELECT * FROM orders WHERE order_id=$1 FOR UPDATE',[orderId]);if(!o||(user.role==='customer'&&o.customer_id!==user.user_id))throw new AppError('ไม่พบคำสั่งซื้อ',404);return o;}
+ async validateReceiving(tx:DB,data:z.infer<typeof receiving>){
+  const d=new Date(data.date+'T12:00:00+07:00');
+  if(!Number.isFinite(d.getTime())||d.toISOString().slice(0,10)!==data.date||data.date<today())throw new AppError('กรุณาเลือกวันนัดหมายตั้งแต่วันนี้');
+  if(data.method==='self_delivery') {const s=await one<Row>(tx,'SELECT is_available FROM seller_schedule WHERE schedule_date=$1 FOR SHARE',[data.date]);if(!s?.is_available)throw new AppError('คนขายไม่ว่างในวันที่เลือก กรุณาเลือกวันอื่นหรือวิธีรับอื่น');}
+ }
+ async uploadPath(tx:DB,user:User,path:string|null,purpose:string){if(!path)throw new AppError('กรุณาแนบรูปภาพ');const m=path.match(/^\/api\/files\/([0-9a-f-]{36})$/i);if(!m)throw new AppError('รูปภาพไม่ถูกต้อง');const f=await one<Row>(tx,'SELECT owner_id,purpose FROM uploads WHERE upload_id=$1',[m[1]]);if(!f||f.owner_id!==user.user_id||f.purpose!==purpose)throw new AppError('ไม่มีสิทธิ์ใช้ไฟล์นี้',403);return path;}
+}
