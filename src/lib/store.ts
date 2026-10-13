@@ -65,5 +65,18 @@ export class Store {
     await tx.query('DELETE FROM cart_items WHERE cart_id=$1',[c!.cart_id]);await this.notify(tx,o!,'จองปลาแล้ว กรุณาแนบหลักฐานชำระเงินภายใน 30 นาที');await this.audit(tx,u.user_id,'orders',o!.order_id,'checkout');return {order_id:o!.order_id};
    });return result;
   }
+  if(action==='payment_submit'){
+   requireRole(u,'customer');const orderId=id.parse(b.id);const evidence=text.parse(b.evidence_path);
+   await this.db.transaction(async tx=>{const o=await this.lockOrder(tx,u,orderId);if(o.order_status!=='pending_payment')throw new AppError('คำสั่งซื้อไม่อยู่ในสถานะรอชำระ');if(new Date(o.reservation_expiry).getTime()<Date.now())throw new AppError('หมดเวลาจองแล้ว กรุณาติดต่อคนขายหากโอนเงินไปแล้ว');await this.uploadPath(tx,u,evidence,'payment');
+    const p=await one<Row>(tx,'SELECT * FROM payments WHERE order_id=$1',[orderId]);if(p&&p.payment_status!=='failed')throw new AppError('ส่งหลักฐานแล้ว กรุณารอคนขายตรวจ');
+    await tx.query("INSERT INTO payments(order_id,amount_satang,evidence_path) VALUES($1,$2,$3) ON CONFLICT(order_id) DO UPDATE SET amount_satang=excluded.amount_satang,evidence_path=excluded.evidence_path,payment_status='pending',payment_date=now(),verified_by=null,verified_at=null",[orderId,o.total_satang,evidence]);await this.audit(tx,u.user_id,'orders',orderId,'submit_payment');await this.notify(tx,o,'ได้รับหลักฐานแล้ว กำลังรอคนขายตรวจสอบ');
+   });return {};
+  }
+  if(action==='receipt'||action==='cancel'){
+   const orderId=id.parse(b.id);await this.db.transaction(async tx=>{const o=await this.lockOrder(tx,u,orderId);
+    if(action==='cancel'){if(u.role==='customer'&&o.order_status!=='pending_payment')throw new AppError('รายการที่ชำระแล้วต้องให้คนขายอนุมัติยกเลิก');if(!['pending_payment','paid','packing','ready'].includes(o.order_status))throw new AppError('ไม่สามารถยกเลิกหลังเริ่มส่งมอบ');await this.cancelLocked(tx,u.user_id,o,'ยกเลิกคำสั่งซื้อ');}
+    else{requireRole(u,'customer');const d=await one<Row>(tx,'SELECT * FROM deliveries WHERE order_id=$1',[orderId]);if(!d||!['delivered','handed_to_carrier'].includes(d.delivery_status)||!['shipping','delivered'].includes(o.order_status))throw new AppError('ยังไม่อยู่ในขั้นตอนยืนยันรับปลา');await tx.query("UPDATE deliveries SET delivery_status='completed',received_at=now() WHERE order_id=$1",[orderId]);await tx.query("UPDATE orders SET order_status='completed' WHERE order_id=$1",[orderId]);await this.notify(tx,o,'ยืนยันรับปลาแล้ว ขอบคุณที่เลือกซื้อกับเรา');await this.audit(tx,u.user_id,'orders',orderId,'receipt');}
+   });return {};
+  }
  }
 }
