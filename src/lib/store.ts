@@ -52,5 +52,18 @@ export class Store {
     else await tx.query('DELETE FROM cart_items WHERE cart_id=$1 AND stingray_id=$2',[c!.cart_id,fish]);
    });return {};
   }
+  if(action==='checkout'){
+   requireRole(u,'customer');const d=receiving.parse(b);const result=await this.db.transaction(async tx=>{
+    const settings=await this.settings(tx);if(!settings.accepting_orders)throw new AppError('ร้านยังไม่เปิดรับคำสั่งซื้อ');
+    await this.validateReceiving(tx,d);
+    const c=await one<Row>(tx,'SELECT cart_id FROM carts WHERE user_id=$1 FOR UPDATE',[u.user_id]);
+    const fish=(await tx.query<Row>('SELECT s.* FROM cart_items ci JOIN stingrays s USING(stingray_id) WHERE cart_id=$1 ORDER BY stingray_id FOR UPDATE OF s',[c!.cart_id])).rows;
+    if(!fish.length)throw new AppError('ตะกร้ายังว่าง');if(fish.length>30)throw new AppError('สั่งซื้อได้ไม่เกิน 30 ตัวต่อครั้ง');if(fish.some(f=>f.status!=='available'||f.health!=='healthy'))throw new AppError('มีปลาที่ไม่พร้อมขาย กรุณานำออกจากตะกร้า');
+    const total=fish.reduce((sum,f)=>sum+f.price_satang,0);if(total>2000000000)throw new AppError('ยอดคำสั่งซื้อสูงเกินกำหนด');
+    const o=await one<Row>(tx,"INSERT INTO orders(customer_id,total_satang,shipping_address,requested_date,receiving_method,reservation_expiry) VALUES($1,$2,$3,$4,$5,now()+interval '30 minutes') RETURNING *",[u.user_id,total,d.address,d.date,d.method]);
+    for(const f of fish){await tx.query("UPDATE stingrays SET status='reserved' WHERE stingray_id=$1",[f.stingray_id]);await tx.query('INSERT INTO fish_reservations VALUES($1,$2,$3)',[f.stingray_id,o!.order_id,o!.reservation_expiry]);await tx.query('INSERT INTO order_items(order_id,stingray_id,price_satang) VALUES($1,$2,$3)',[o!.order_id,f.stingray_id,f.price_satang]);}
+    await tx.query('DELETE FROM cart_items WHERE cart_id=$1',[c!.cart_id]);await this.notify(tx,o!,'จองปลาแล้ว กรุณาแนบหลักฐานชำระเงินภายใน 30 นาที');await this.audit(tx,u.user_id,'orders',o!.order_id,'checkout');return {order_id:o!.order_id};
+   });return result;
+  }
  }
 }
