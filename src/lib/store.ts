@@ -78,5 +78,23 @@ export class Store {
     else{requireRole(u,'customer');const d=await one<Row>(tx,'SELECT * FROM deliveries WHERE order_id=$1',[orderId]);if(!d||!['delivered','handed_to_carrier'].includes(d.delivery_status)||!['shipping','delivered'].includes(o.order_status))throw new AppError('ยังไม่อยู่ในขั้นตอนยืนยันรับปลา');await tx.query("UPDATE deliveries SET delivery_status='completed',received_at=now() WHERE order_id=$1",[orderId]);await tx.query("UPDATE orders SET order_status='completed' WHERE order_id=$1",[orderId]);await this.notify(tx,o,'ยืนยันรับปลาแล้ว ขอบคุณที่เลือกซื้อกับเรา');await this.audit(tx,u.user_id,'orders',orderId,'receipt');}
    });return {};
   }
+  requireRole(u,'seller');
+  if(action==='species_save'){const d=z.object({name:text.max(100),description:z.string().trim().max(1000)}).parse(b);const speciesId=b.id?id.parse(b.id):null;await this.db.transaction(async tx=>{if(speciesId){const r=await tx.query('UPDATE species SET species_name=$1,description=$2 WHERE species_id=$3',[d.name,d.description,speciesId]);if(!r.rowCount)throw new AppError('ไม่พบสายพันธุ์');await this.audit(tx,u.user_id,'species',speciesId,'update');}else{const s=await one<Row>(tx,'INSERT INTO species(species_name,description) VALUES($1,$2) RETURNING species_id',[d.name,d.description]);await this.audit(tx,u.user_id,'species',s!.species_id,'create');}});return {};}
+  if(action==='fish_save'){
+   const d=fishInput.parse(b);const fishId=b.id?id.parse(b.id):null;
+   await this.db.transaction(async tx=>{if(d.image_path){const old=fishId?await one<Row>(tx,'SELECT image_path FROM stingrays WHERE stingray_id=$1',[fishId]):null;if(old?.image_path!==d.image_path)await this.uploadPath(tx,u,d.image_path,'fish');}
+    if(fishId){const f=await one<Row>(tx,'SELECT * FROM stingrays WHERE stingray_id=$1 FOR UPDATE',[fishId]);if(!f)throw new AppError('ไม่พบปลา');if(['reserved','sold'].includes(f.status))throw new AppError('แก้รายละเอียดปลาที่จองหรือขายแล้วไม่ได้ ใช้ปุ่มแจ้งปัญหาสุขภาพแทน');
+     await tx.query('UPDATE stingrays SET species_id=$1,gender=$2,size_cm=$3,price_satang=$4,description=$5,image_path=$6,video_path=$7,health=$8,status=$9 WHERE stingray_id=$10',[d.species_id,d.gender,d.size_cm,d.price_satang,d.description,d.image_path,d.video_path||null,d.health,d.health==='unfit'?'inactive':d.status,fishId]);await this.audit(tx,u.user_id,'stingrays',fishId,'update');
+    }else{const f=await one<Row>(tx,'INSERT INTO stingrays(species_id,gender,size_cm,price_satang,description,image_path,video_path,health,status) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING stingray_id',[d.species_id,d.gender,d.size_cm,d.price_satang,d.description,d.image_path,d.video_path||null,d.health,d.health==='unfit'?'inactive':d.status]);await this.audit(tx,u.user_id,'stingrays',f!.stingray_id,'create');}
+   });return {};
+  }
+  if(action==='fish_unfit'){const fishId=id.parse(b.id);await this.db.transaction(async tx=>{const r=await tx.query("UPDATE stingrays SET health='unfit',status=CASE WHEN status='available' THEN 'inactive' ELSE status END WHERE stingray_id=$1",[fishId]);if(!r.rowCount)throw new AppError('ไม่พบปลา');await this.audit(tx,u.user_id,'stingrays',fishId,'unfit');});return {};}
+  if(action==='schedule'){const d=z.object({date:z.string().regex(/^\d{4}-\d{2}-\d{2}$/),available:z.boolean()}).parse(b);if(d.date<today())throw new AppError('เลือกวันตั้งแต่วันนี้');await this.db.transaction(async tx=>{await tx.query('INSERT INTO seller_schedule VALUES($1,$2) ON CONFLICT(schedule_date) DO UPDATE SET is_available=excluded.is_available',[d.date,d.available]);await this.audit(tx,u.user_id,'seller_schedule',0,d.date+':'+d.available);});return {};}
+  if(action==='settings'){
+   if((await this.settings()).demo_mode)throw new AppError('ร้านสาธิตไม่สามารถเปลี่ยนเป็นบัญชีรับเงินจริงได้',403);
+   const d=z.object({shop_name:text.max(80),shop_description:text.max(300),bank_name:z.string().trim().max(80),account_name:z.string().trim().max(100),account_number:z.string().trim().max(30),contact_phone:z.string().trim().max(30),pickup_address:z.string().trim().max(500),accepting_orders:z.boolean()}).parse(b);
+   if(d.accepting_orders&&(!d.bank_name||!d.account_name||!d.account_number||!d.contact_phone||!d.pickup_address))throw new AppError('กรอกข้อมูลรับโอน เบอร์ติดต่อ และที่อยู่ร้านก่อนเปิดรับคำสั่งซื้อ');
+   await this.db.transaction(async tx=>{await tx.query('UPDATE shop_settings SET settings=$1::jsonb WHERE id=1',[JSON.stringify(d)]);await this.audit(tx,u.user_id,'shop_settings',1,'update');});return {};
+  }
  }
 }
