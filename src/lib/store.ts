@@ -96,5 +96,32 @@ export class Store {
    if(d.accepting_orders&&(!d.bank_name||!d.account_name||!d.account_number||!d.contact_phone||!d.pickup_address))throw new AppError('กรอกข้อมูลรับโอน เบอร์ติดต่อ และที่อยู่ร้านก่อนเปิดรับคำสั่งซื้อ');
    await this.db.transaction(async tx=>{await tx.query('UPDATE shop_settings SET settings=$1::jsonb WHERE id=1',[JSON.stringify(d)]);await this.audit(tx,u.user_id,'shop_settings',1,'update');});return {};
   }
+  const orderId=id.parse(b.id);
+  await this.db.transaction(async tx=>{const o=await this.lockOrder(tx,u,orderId);
+   if(action==='verify'){
+    const approve=z.boolean().parse(b.approve);const p=await one<Row>(tx,'SELECT * FROM payments WHERE order_id=$1',[orderId]);if(o.order_status!=='pending_payment'||p?.payment_status!=='pending'||p.amount_satang!==o.total_satang)throw new AppError('รายการนี้ไม่ได้รอตรวจหลักฐาน');
+    await tx.query('UPDATE payments SET payment_status=$1,verified_by=$2,verified_at=now() WHERE order_id=$3',[approve?'verified':'failed',u.user_id,orderId]);
+    if(approve){await tx.query("UPDATE orders SET order_status='paid' WHERE order_id=$1",[orderId]);await tx.query('DELETE FROM fish_reservations WHERE order_id=$1',[orderId]);await tx.query("UPDATE stingrays SET status='sold' WHERE stingray_id IN(SELECT stingray_id FROM order_items WHERE order_id=$1)",[orderId]);}
+    await this.notify(tx,o,approve?'ตรวจสอบยอดโอนแล้ว ชำระเงินสำเร็จ':'หลักฐานไม่ผ่าน กรุณาติดต่อร้านและส่งใหม่ก่อนหมดเวลาจอง');
+   }else if(action==='pack'){
+    const complete=z.boolean().parse(b.complete);if(!['paid','packing'].includes(o.order_status)||(complete&&o.order_status!=='packing'))throw new AppError('สถานะไม่พร้อมสำหรับการแพ็ค');
+    const fish=(await tx.query<Row>('SELECT s.health FROM stingrays s JOIN order_items i USING(stingray_id) WHERE order_id=$1 FOR SHARE OF s',[orderId])).rows;if(fish.some(f=>f.health!=='healthy'))throw new AppError('ปลามีปัญหาสุขภาพ กรุณาติดต่อผู้ซื้อและยกเลิกคืนเงิน');
+    await tx.query('UPDATE orders SET order_status=$1 WHERE order_id=$2',[complete?'ready':'packing',orderId]);await this.notify(tx,o,complete?'แพ็คเสร็จแล้ว พร้อมส่งมอบ':'กำลังตรวจสุขภาพและแพ็คปลา');
+   }else if(action==='receiving'){
+    if(!['pending_payment','paid','packing','ready'].includes(o.order_status))throw new AppError('เปลี่ยนวิธีรับหลังเริ่มส่งมอบไม่ได้');const d=receiving.parse(b);await this.validateReceiving(tx,d);await tx.query('UPDATE orders SET receiving_method=$1,requested_date=$2,shipping_address=$3 WHERE order_id=$4',[d.method,d.date,d.address,orderId]);await this.notify(tx,o,'ร้านปรับวันนัดและวิธีรับตามที่ตกลงแล้ว');
+   }else if(action==='dispatch'){
+    if(o.order_status!=='ready')throw new AppError('ต้องแพ็คให้เสร็จก่อนส่งมอบ');
+    const dispatchFish=(await tx.query<Row>('SELECT s.health FROM stingrays s JOIN order_items i USING(stingray_id) WHERE order_id=$1 FOR SHARE OF s',[orderId])).rows;if(dispatchFish.some(f=>f.health!=='healthy'))throw new AppError('ปลามีปัญหาสุขภาพ ไม่สามารถส่งมอบ');
+    const route=o.receiving_method==='bus'?text.parse(b.route):null;const drop=o.receiving_method==='bus'?text.parse(b.dropoff_point):null;
+    // Dispatch may happen on the agreed day after checkout; do not invalidate overdue paid orders.
+    const state=o.receiving_method==='bus'?'handed_to_carrier':o.receiving_method==='pickup'?'packed':'shipping';
+    await tx.query('INSERT INTO deliveries(order_id,delivery_method,delivery_status,scheduled_date,route,dropoff_point,shipped_at) VALUES($1,$2,$3,$4,$5,$6,now())',[orderId,o.receiving_method,state,o.requested_date,route,drop]);await tx.query("UPDATE orders SET order_status='shipping' WHERE order_id=$1",[orderId]);await this.notify(tx,o,drop?'ส่งให้ บขส. แล้ว · จุดรับ '+drop:state==='packed'?'พร้อมรับปลาที่ร้าน':'คนขายออกจัดส่งแล้ว');
+   }else if(action==='delivered'){
+    const d=await one<Row>(tx,'SELECT * FROM deliveries WHERE order_id=$1',[orderId]);if(o.order_status!=='shipping'||!d||d.delivery_method==='bus'||!['packed','shipping'].includes(d.delivery_status))throw new AppError('ยังไม่พร้อมยืนยันการส่งมอบ');await tx.query("UPDATE deliveries SET delivery_status='delivered' WHERE order_id=$1",[orderId]);await tx.query("UPDATE orders SET order_status='delivered' WHERE order_id=$1",[orderId]);await this.notify(tx,o,'ส่งมอบปลาแล้ว กรุณายืนยันรับปลา');
+   }else if(action==='refund'){
+    const evidence=await this.uploadPath(tx,u,text.parse(b.evidence_path),'refund');if(o.order_status!=='cancelled')throw new AppError('ต้องยกเลิกคำสั่งซื้อก่อนคืนเงิน');const r=await tx.query("UPDATE refunds SET refund_status='completed',evidence_path=$1,refunded_at=now() WHERE refund_status='pending' AND payment_id=(SELECT payment_id FROM payments WHERE order_id=$2)",[evidence,orderId]);if(r.rowCount!==1)throw new AppError('ไม่มีรายการคืนเงินค้าง');await this.notify(tx,o,'ร้านโอนคืนเงินแล้ว สามารถดูหลักฐานได้ในคำสั่งซื้อ');
+   }else throw new AppError('ไม่พบคำสั่ง',404);
+   await this.audit(tx,u.user_id,'orders',orderId,action+(typeof b.approve==='boolean'?':'+b.approve:''));
+  });return {};
  }
 }
