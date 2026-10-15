@@ -17,3 +17,4 @@ function failure(error:unknown){
  console.error('Store request failed',{name:(error as Error)?.name,code:(error as {code?:string})?.code});
  return respond({error:'ทำรายการไม่สำเร็จ กรุณาลองใหม่'},500);
 }
+export async function GET(request:NextRequest){try{const db=await database();const store=new Store(db);await store.expire();const user=await sessionUser(db,request.cookies.get(cookieName)?.value);return respond(await store.state(user));}catch(error){return failure(error);}}
