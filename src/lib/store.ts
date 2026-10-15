@@ -124,4 +124,26 @@ export class Store {
    await this.audit(tx,u.user_id,'orders',orderId,action+(typeof b.approve==='boolean'?':'+b.approve:''));
   });return {};
  }
+ async state(user:User|null):Promise<Data>{
+  const settings=await this.settings();
+  const species=(await this.db.query<Species>('SELECT * FROM species ORDER BY species_name')).rows;
+  const select="SELECT s.*,s.size_cm::float8 AS size_cm,p.species_name FROM stingrays s JOIN species p USING(species_id)";
+  const catalog=(await this.db.query<Fish>(select+" WHERE status='available' AND health='healthy' ORDER BY stingray_id DESC LIMIT 300")).rows;
+  const schedule=(await this.db.query<{schedule_date:string;is_available:boolean}>("SELECT to_char(schedule_date,'YYYY-MM-DD') AS schedule_date,is_available FROM seller_schedule WHERE schedule_date>=current_date ORDER BY schedule_date LIMIT 120")).rows;
+  const base:Data={user,catalog,species,cart:[],orders:[],notifications:[],schedule,settings,report:null,inventory:[],audit:[],local_demo:process.env.LOCAL_DEMO==='1'&&!process.env.DATABASE_URL&&process.env.NODE_ENV!=='production',work_queue:null};
+  if(!user)return base;
+  if(user.role==='customer'){
+   base.cart=(await this.db.query<Fish>(select+' JOIN cart_items ci USING(stingray_id) JOIN carts c USING(cart_id) WHERE c.user_id=$1 ORDER BY stingray_id',[user.user_id])).rows;
+   base.notifications=(await this.db.query<Notice>('SELECT * FROM notifications WHERE user_id=$1 ORDER BY notification_id DESC LIMIT 100',[user.user_id])).rows;
+  }else{
+   base.inventory=(await this.db.query<Fish>(select+' ORDER BY stingray_id DESC LIMIT 500')).rows;
+   base.work_queue=await one<NonNullable<Data['work_queue']>>(this.db,"SELECT (SELECT count(*)::integer FROM payments WHERE payment_status='pending') pending_payments,(SELECT count(*)::integer FROM orders WHERE order_status IN ('paid','packing','ready')) packing_orders,(SELECT count(*)::integer FROM refunds WHERE refund_status='pending') pending_refunds")??null;
+   const totals=await one<Report>(this.db,"SELECT (SELECT coalesce(sum(amount_satang),0)::float8 FROM payments WHERE payment_status='verified') received_satang,(SELECT coalesce(sum(amount_satang),0)::float8 FROM refunds WHERE refund_status='completed') refunded_satang,(SELECT coalesce(sum(amount_satang),0)::float8 FROM refunds WHERE refund_status='pending') pending_refund_satang,(SELECT count(*)::integer FROM orders) order_count");
+   base.report={...totals!,net_cash_satang:totals!.received_satang-totals!.refunded_satang,inventory:(await this.db.query<Report['inventory'][number]>('SELECT species_name,status,fish_count FROM v_inventory JOIN species USING(species_id) ORDER BY species_name,status')).rows};
+   base.audit=(await this.db.query<Data['audit'][number]>('SELECT a.*,coalesce(u.full_name,\'ระบบ\') full_name FROM audit_logs a LEFT JOIN users u ON u.user_id=a.actor_id ORDER BY audit_id DESC LIMIT 100')).rows;
+  }
+  const orders=(await this.db.query<Order>("SELECT o.*,to_char(requested_date,'YYYY-MM-DD') requested_date,u.full_name,u.phone FROM orders o JOIN users u ON u.user_id=o.customer_id "+(user.role==='customer'?'WHERE customer_id=$1 ':'')+'ORDER BY order_id DESC LIMIT 20',user.role==='customer'?[user.user_id]:[])).rows;
+  base.orders=await hydrateOrders(this.db,orders);
+  return base;
+ }
 }
