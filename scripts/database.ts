@@ -22,3 +22,16 @@ async function seller(){
  const access=process.env.LOCAL_DEMO==='1'&&!process.env.DATABASE_URL?'demo-seller-access.txt':'seller-access.txt';
  await mkdir('.local-data',{recursive:true});await writeFile('.local-data/'+access,`Seller login\nUsername: ${username}\nPassword: ${password}\nStore at: configured deployment URL\nKeep this file private. Do not commit.\n`);console.log('Seller created. Private credentials saved in .local-data/'+access);
 }
+if(['migrate','demo'].includes(command))await migrate();
+if(['seed','demo'].includes(command))await seed();
+if(['seller','demo'].includes(command))await seller();
+if(command==='demo'){
+ const u=await one<{user_id:number}>(db,"SELECT user_id FROM users WHERE username='demo'");
+ if(!u){const c=await one<{user_id:number}>(db,"INSERT INTO users(username,password_hash,full_name,phone,address,role) VALUES('demo',$1,'ลูกค้าทดลอง','0800000001','ที่อยู่ทดสอบ','customer') RETURNING user_id",[await hashPassword('RayDemo2026!')]);await db.query('INSERT INTO carts(user_id) VALUES($1)',[c!.user_id]);}
+ const s=(await db.query<{species_id:number}>('SELECT species_id FROM species ORDER BY species_id')).rows;
+ if(!await one(db,'SELECT stingray_id FROM stingrays LIMIT 1'))for(let i=0;i<8;i++)await db.query('INSERT INTO stingrays(species_id,gender,size_cm,price_satang,description) VALUES($1,$2,$3,$4,$5)',[s[i%3].species_id,i%2?'male':'female',14+i,900000+i*250000,'ข้อมูลปลาทดลองสำหรับตรวจระบบ ยังไม่มีภาพปลาจริง']);
+ await db.query('UPDATE shop_settings SET settings=settings||$1::jsonb WHERE id=1',[JSON.stringify({bank_name:'บัญชีทดสอบ · ห้ามโอน',account_name:'ข้อมูลทดลอง',account_number:'DEMO-NO-TRANSFER',contact_phone:'0800000000',pickup_address:'จุดรับทดสอบ',accepting_orders:true})]);
+ console.log('Local demo ready. Customer: demo / RayDemo2026!; seller credentials in private file.');
+}
+if(!['migrate','seed','seller','demo'].includes(command))throw new Error('Use migrate, seed, seller, or demo');
+process.exit(0);
