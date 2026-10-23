@@ -36,3 +36,16 @@ test('search matches exact order codes, buyer names and phone; wildcards remain 
  assert.equal((await queries.list(seller,{q:'%'})).total,0);
  assert.equal((await queries.list(seller,{status:'ready'})).orders[0].order_id,3);
 });
+test('customer ownership is applied before pagination and search',async()=>{
+ const page=await queries.list(a,{page:7});assert.equal(page.total,130);assert.ok(page.orders.every(o=>o.customer_id===a.user_id));
+ assert.equal((await queries.list(a,{q:'Private buyer'})).total,0);assert.equal((await queries.list(b)).total,1);
+ await assert.rejects(queries.list(null));await assert.rejects(queries.list(a,{scope:'payments'}));await assert.rejects(queries.list(a,{scope:'refunds'}));
+});
+test('old-order detail preserves the purchase price and denies other buyers',async()=>{
+ const order=await queries.detail(a,1);assert.equal(order.items.length,1);assert.equal(order.items[0].price_satang,10000);assert.equal(order.payment!.payment_status,'pending');
+ await assert.rejects(queries.detail(b,1),{status:404});await assert.rejects(queries.detail(null,1));
+});
+test('work queue counts include old pending records beyond dashboard preview',async()=>{
+ const state=await new Store(db).state(seller);assert.equal(state.orders.length,20);assert.ok(!state.orders.some(o=>o.order_id===1));assert.deepEqual(state.work_queue,{pending_payments:1,packing_orders:1,pending_refunds:1});
+ assert.equal((await new Store(db).state(a)).work_queue,null);
+});
