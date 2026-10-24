@@ -49,3 +49,14 @@ test('work queue counts include old pending records beyond dashboard preview',as
  const state=await new Store(db).state(seller);assert.equal(state.orders.length,20);assert.ok(!state.orders.some(o=>o.order_id===1));assert.deepEqual(state.work_queue,{pending_payments:1,packing_orders:1,pending_refunds:1});
  assert.equal((await new Store(db).state(a)).work_queue,null);
 });
+test('CSV includes every matching order, applies filters and requires seller access',async()=>{
+ const csv=await queries.csv(seller);assert.equal(csv.split('\r\n').filter(Boolean).length,132);assert.ok(csv.includes('RAY-00001'));assert.ok(csv.includes('RAY-00131'));
+ const filtered=await queries.csv(seller,{scope:'refunds',status:'pending'});assert.equal(filtered.split('\r\n').filter(Boolean).length,2);assert.ok(filtered.includes('RAY-00002'));
+ await assert.rejects(queries.csv(a));await assert.rejects(queries.csv(null));
+});
+test('CSV escapes quoted values and spreadsheet formula prefixes',()=>{
+ assert.equal(csvCell('A "quote"'), '"A ""quote"""');assert.equal(csvCell('  =SUM(A1)'), '"\'  =SUM(A1)"');assert.equal(csvCell('@formula'),'"\'@formula"');assert.equal(csvCell('ordinary'),'"ordinary"');
+});
+test('invalid page/filter/search input rejected instead of widening access',async()=>{
+ for(const input of [{page:0},{page:-1},{page:1.5},{page:'not-a-number'},{page:1000001},{scope:'unknown'},{status:'unknown'},{scope:'all',status:'pending'},{scope:'refunds',status:'shipping'},{q:'x'.repeat(81)}])await assert.rejects(queries.list(seller,input));
+});
