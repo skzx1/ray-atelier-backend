@@ -24,3 +24,11 @@ test('demo accounts cannot change shared passwords, profile or real bank details
  const owner={...seller,user_id:999,username:'owner'};await assert.rejects(()=>store.action(owner,'settings',{}),/รับเงินจริง/);
  assert.equal((await store.settings()).demo_mode,true);
 });
+test('demo buyer can checkout and seller verifies only its mock evidence',async()=>{
+ const fish=(await store.state(customer)).catalog[0];await store.action(customer,'cart_add',{id:fish.stingray_id});const o=await store.action(customer,'checkout',{date:'2099-10-10',method:'pickup',address:'Demo pickup'});
+ const upload=await one<{upload_id:string}>(db,"SELECT upload_id FROM uploads WHERE owner_id=$1 LIMIT 1",[customer.user_id]);await store.action(customer,'payment_submit',{id:o.order_id,evidence_path:'/api/files/'+upload!.upload_id});await store.action(seller,'verify',{id:o.order_id,approve:true});assert.equal((await one<{order_status:string}>(db,'SELECT order_status FROM orders WHERE order_id=$1',[o.order_id]))!.order_status,'paid');
+ await assert.rejects(()=>store.action(customer,'fish_save',{}),/สิทธิ์/);
+});
+test('existing real shop contents are preserved and refuse demo seeding',async()=>{
+ const other=new PGlite();try{await other.exec(await readFile('database/001_initial.sql','utf8'));const adapter=pgliteAdapter(other);await adapter.query("INSERT INTO users(username,password_hash,full_name,phone,address,role) VALUES('real_buyer','hash','Real buyer','0801234567','address','customer')");await assert.rejects(()=>seedPublicDemo(adapter,Buffer.from('test')),/empty store/);assert.equal((await one<{count:number}>(adapter,'SELECT count(*)::integer AS count FROM users'))!.count,1);assert.equal((await new Store(adapter).settings()).demo_mode,undefined);}finally{await other.close();}
+});
