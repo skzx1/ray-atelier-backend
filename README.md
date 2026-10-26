@@ -2,6 +2,10 @@
 
 API ระบบซื้อขายปลากระเบน Ray Atelier ใช้ Next.js Route Handlers, TypeScript และ PostgreSQL แยกจากหน้าเว็บ
 
+API Production: https://ray-atelier-backend.vercel.app
+
+หน้าเว็บ Production: https://ray-atelier-lake.vercel.app
+
 Repository คู่กัน: https://github.com/skzx1/ray-atelier-frontend
 
 ## เริ่มแบบ local demo
@@ -58,6 +62,8 @@ Unit/integration tests ใช้ PGlite แบบ in-memory และไม่�
 ## Deploy
 
 สร้าง backend project แยก กำหนด `DATABASE_URL` และ `APP_URL=https://your-frontend.example` ที่ผู้ให้บริการ ตั้ง frontend ให้ proxy มาที่ origin ของ backend ผ่าน `BACKEND_URL` ใช้ HTTPS ใน production ไม่เปิด local demo ใน production และไม่วางคีย์ใน `NEXT_PUBLIC_*`
+
+โปรเจกต์ Vercel ปัจจุบันคือ `big-d2/ray-atelier-backend` ใช้ฐานข้อมูลร้านเดิม ตั้ง `DATABASE_URL` เป็น Sensitive และ `APP_URL=https://ray-atelier-lake.vercel.app` ส่วน `.vercelignore` กรองข้อมูล local, env, dependencies และผลทดสอบออกจากไฟล์ deploy
 
 ## โครงสร้าง
 
