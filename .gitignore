@@ -1,0 +1,49 @@
+# Dependencies and generated output
+node_modules/
+.next*/
+out/
+dist/
+coverage/
+*.tsbuildinfo
+*.log
+
+# Local configuration, credentials, databases and uploads
+.env*
+!.env.example
+.local-data/
+.vercel/
+uploads/
+*.pem
+*.key
+*.p12
+*.pfx
+*seller-access.txt
+credentials*.json
+secrets*.json
+
+# Test output and screenshots
+test-results*/
+playwright-report/
+
+# Coursework, diagrams, archives and local agent notes
+*.doc
+*.docx
+*.pdf
+*.xls
+*.xlsx
+*.ppt
+*.pptx
+*.zip
+*.7z
+*.rar
+*.tar
+*.gz
+*.drawio
+*.puml
+AGENTS.md
+CLAUDE.md
+HANDOFF*.md
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
