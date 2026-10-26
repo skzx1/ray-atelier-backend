@@ -49,3 +49,13 @@ npm run dev
 
 การเปลี่ยนข้อมูลตรวจ `Origin` ตรง `APP_URL` และ header `X-Ray-Request: 1` หน้าเว็บเรียกผ่าน proxy `/api` ของ frontend เพื่อให้ session cookie อยู่บนโดเมน frontend
 
+## ตรวจโค้ด
+
+```sh
+npm test
+npm run typecheck
+npm run build
+```
+
+Unit/integration tests ใช้ PGlite แบบ in-memory และไม่แตะฐานข้อมูล production ชุดทดสอบ Neon จะข้ามโดยปริยาย ต้องตั้ง `TEST_NEON=1` และฐานข้อมูลสำหรับทดสอบเองจึงจะรัน
+
