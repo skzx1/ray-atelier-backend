@@ -59,3 +59,19 @@ npm run build
 
 Unit/integration tests ใช้ PGlite แบบ in-memory และไม่แตะฐานข้อมูล production ชุดทดสอบ Neon จะข้ามโดยปริยาย ต้องตั้ง `TEST_NEON=1` และฐานข้อมูลสำหรับทดสอบเองจึงจะรัน
 
+## Deploy
+
+สร้าง backend project แยก กำหนด `DATABASE_URL` และ `APP_URL=https://your-frontend.example` ที่ผู้ให้บริการ ตั้ง frontend ให้ proxy มาที่ origin ของ backend ผ่าน `BACKEND_URL` ใช้ HTTPS ใน production ไม่เปิด local demo ใน production และไม่วางคีย์ใน `NEXT_PUBLIC_*`
+
+โปรเจกต์ Vercel ปัจจุบันคือ `big-d2/ray-atelier-backend` ใช้ฐานข้อมูลร้านเดิม ตั้ง `DATABASE_URL` เป็น Sensitive และ `APP_URL=https://ray-atelier-lake.vercel.app` ส่วน `.vercelignore` กรองข้อมูล local, env, dependencies และผลทดสอบออกจากไฟล์ deploy
+
+## โครงสร้าง
+
+- `src/app/api/` API endpoints
+- `src/lib/` ธุรกรรมซื้อขาย การตรวจสิทธิ์ session และการเชื่อมฐานข้อมูล
+- `database/` schema migration
+- `scripts/` คำสั่ง setup ฐานข้อมูลและ local demo
+- `fixtures/` ภาพใบเสร็จจำลองที่ใช้ทดสอบ
+- `tests/` ชุดทดสอบ backend
+
+`src/lib/types.ts` และ `src/lib/demo.ts` ใช้สัญญาข้อมูลเดียวกับ frontend ต้องเปลี่ยนพร้อมกันเมื่อปรับรูปแบบ API บัญชีใน `demo.ts` เป็นบัญชีสาธิตที่ตั้งใจเปิดเผย ไม่ใช่บัญชีเจ้าของร้าน
