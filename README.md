@@ -23,3 +23,29 @@ Backend เปิดที่ http://127.0.0.1:4000 และอนุญาต�
 
 รัน `npm run demo:public` แทนเพื่อเตรียมร้านสาธิตที่มีรูปและบัญชีทดลองสาธารณะ โดยใช้ฐานข้อมูล local อีกชุดใน `.local-data/public-demo-db` ทั้งสองโหมดใช้พอร์ต 4000 ให้เปิดครั้งละโหมด และห้ามใช้ข้อมูลส่วนตัวหรือโอนเงินจริง
 
+## เชื่อม PostgreSQL
+
+คัดลอก `.env.example` เป็น `.env.local` ใส่ `DATABASE_URL` ของตนเอง และตั้ง `APP_URL` เป็น origin ของ frontend จากนั้นรัน:
+
+```sh
+npm run db:migrate
+npm run db:seed
+npm run db:seller
+npm run dev
+```
+
+คำสั่ง migrate/seed/seller เปลี่ยนฐานข้อมูลที่ระบุใน `DATABASE_URL` ตรวจปลายทางก่อนใช้ ข้อมูลจริง รูปแนบและ session อยู่ใน PostgreSQL; repository มีเฉพาะ schema กับ fixture สาธิต ไม่มี database dump
+
+## API
+
+- `GET /api/health` ตรวจฐานข้อมูล
+- `GET /api/store` อ่านข้อมูลร้านตามสิทธิ์ผู้ใช้
+- `POST /api/store` การเข้าสู่ระบบและคำสั่งซื้อ/คลังปลา/จัดส่ง/แจ้งเตือน
+- `POST /api/upload` แนบภาพตามสิทธิ์และประเภท
+- `GET /api/files/:id` อ่านรูปสาธารณะหรือหลักฐานที่ผ่านการตรวจสิทธิ์
+- `GET /api/orders` รายการคำสั่งซื้อแบบแบ่งหน้า
+- `GET /api/orders/:id` รายละเอียดคำสั่งซื้อ
+- `GET /api/orders/export` CSV สำหรับคนขาย
+
+การเปลี่ยนข้อมูลตรวจ `Origin` ตรง `APP_URL` และ header `X-Ray-Request: 1` หน้าเว็บเรียกผ่าน proxy `/api` ของ frontend เพื่อให้ session cookie อยู่บนโดเมน frontend
+
