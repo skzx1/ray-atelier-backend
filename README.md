@@ -69,6 +69,8 @@ Unit/integration tests ใช้ PGlite แบบ in-memory และไม่�
 
 โปรเจกต์ Vercel ปัจจุบันคือ `big-d2/ray-atelier-backend` ใช้ฐานข้อมูลร้านเดิม ตั้ง `DATABASE_URL` เป็น Sensitive และ `APP_URL=https://ray-atelier-lake.vercel.app` ส่วน `.vercelignore` กรองข้อมูล local, env, dependencies และผลทดสอบออกจากไฟล์ deploy
 
+การ Deploy ปัจจุบันเลือก Container runtime เพื่อ Build และรัน Dockerfile บน Vercel โดยตรง ดูค่า port และขั้นตอนตรวจสอบก่อนสลับโดเมนใน [DEPLOY-VERCEL.md](DEPLOY-VERCEL.md)
+
 ## โครงสร้าง
 
 - `src/app/api/` API endpoints
