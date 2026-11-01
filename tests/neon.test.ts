@@ -7,11 +7,14 @@ import {pgDatabase,one} from '../src/lib/db';
 import {Store} from '../src/lib/store';
 import type {User} from '../src/lib/types';
 try{process.loadEnvFile('.env.local');}catch{}
-test('Neon: two independent PostgreSQL connections race checkout; exactly one wins',{skip:process.env.TEST_NEON!=='1'},async()=>{
- if(!process.env.DATABASE_URL)throw new Error('No Neon connection configured');
+test('PostgreSQL: two independent connections race checkout; exactly one wins',{skip:process.env.TEST_NEON!=='1'&&process.env.TEST_POSTGRES!=='1'},async()=>{
+ if(!process.env.DATABASE_URL)throw new Error('No PostgreSQL test connection configured');
  const schema='test_ray_'+randomBytes(6).toString('hex');
- const url=new URL(process.env.DATABASE_URL);url.searchParams.set('sslmode','verify-full');
- url.hostname=url.hostname.replace('-pooler.','.'); // Test-only isolated schema needs a direct session connection.
+ const url=new URL(process.env.DATABASE_URL);
+ if(url.hostname.endsWith('.neon.tech')) {
+  url.searchParams.set('sslmode','verify-full');
+  url.hostname=url.hostname.replace('-pooler.','.'); // Neon needs a direct session connection for the isolated schema.
+ }
  const admin=new Pool({connectionString:url.toString(),max:1});
  let pool:Pool|undefined;
  try{

@@ -2,6 +2,10 @@
 
 API ระบบซื้อขายปลากระเบน Ray Atelier ใช้ Next.js Route Handlers, TypeScript และ PostgreSQL แยกจากหน้าเว็บ
 
+## รันด้วย Docker
+
+มี Dockerfile สำหรับ API แบบ Next.js standalone และ target `tools` สำหรับ migration/เตรียมข้อมูล ใช้ร่วมกับ `compose.yaml` ใน repo Frontend ที่วางอยู่ข้างกัน จากโฟลเดอร์ Frontend เรียก `./scripts/start-docker.ps1` แล้วเปิด `http://127.0.0.1:3100` ฐานข้อมูล PostgreSQL ของ Docker แยกจากฐานข้อมูลออนไลน์เดิม ดูขั้นตอนใน `ray-atelier-frontend/DOCKER.md`
+
 API Production: https://ray-atelier-backend.vercel.app
 
 หน้าเว็บ Production: https://ray-atelier-lake.vercel.app
@@ -57,7 +61,7 @@ npm run typecheck
 npm run build
 ```
 
-Unit/integration tests ใช้ PGlite แบบ in-memory และไม่แตะฐานข้อมูล production ชุดทดสอบ Neon จะข้ามโดยปริยาย ต้องตั้ง `TEST_NEON=1` และฐานข้อมูลสำหรับทดสอบเองจึงจะรัน
+Unit/integration tests ใช้ PGlite แบบ in-memory และไม่แตะฐานข้อมูล production ชุดทดสอบแข่งจองปลาบน PostgreSQL จริงจะข้ามโดยปริยาย ต้องตั้ง `TEST_POSTGRES=1` หรือ `TEST_NEON=1` พร้อมฐานข้อมูลสำหรับทดสอบเองจึงจะรัน โดยแยก schema ชั่วคราวและล้างเฉพาะ schema นั้นหลังทดสอบ
 
 ## Deploy
 

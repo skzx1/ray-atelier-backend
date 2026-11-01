@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { database, one } from '@/lib/db';
 import { Store } from '@/lib/store';
 import {isDemoAccount} from '@/lib/demo';
-import { AppError, sameOrigin, sessionUser, registration, hashPassword, checkPassword, createSession, digest, rateLimit } from '@/lib/security';
+import { AppError, sameOrigin, sessionUser, sessionCookieSecure, registration, hashPassword, checkPassword, createSession, digest, rateLimit } from '@/lib/security';
 export const runtime='nodejs';
 export const dynamic='force-dynamic';
 const cookieName='ray_session';
@@ -41,8 +41,8 @@ export async function POST(request:NextRequest){try{
    if(!u||!valid)throw new AppError('ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง',401);userId=u.user_id;
   }
   if(token)await db.query('DELETE FROM sessions WHERE token_hash=$1',[digest(token)]);
-  const newToken=await createSession(db,userId);const res=respond({ok:true});res.cookies.set(cookieName,newToken,{httpOnly:true,secure:process.env.NODE_ENV==='production',sameSite:'lax',path:'/',maxAge:604800});return res;
+  const newToken=await createSession(db,userId);const res=respond({ok:true});res.cookies.set(cookieName,newToken,{httpOnly:true,secure:sessionCookieSecure(),sameSite:'lax',path:'/',maxAge:604800});return res;
  }
- if(b.action==='logout'){if(token)await db.query('DELETE FROM sessions WHERE token_hash=$1',[digest(token)]);const res=respond({ok:true});res.cookies.set(cookieName,'',{httpOnly:true,secure:process.env.NODE_ENV==='production',sameSite:'lax',path:'/',maxAge:0});return res;}
+ if(b.action==='logout'){if(token)await db.query('DELETE FROM sessions WHERE token_hash=$1',[digest(token)]);const res=respond({ok:true});res.cookies.set(cookieName,'',{httpOnly:true,secure:sessionCookieSecure(),sameSite:'lax',path:'/',maxAge:0});return res;}
  await store.expire();const result=await store.action(user,b.action,b.data);return respond({ok:true,...result});
  }catch(error){return failure(error);}}

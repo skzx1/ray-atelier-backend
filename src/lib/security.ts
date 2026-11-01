@@ -8,6 +8,16 @@ export class AppError extends Error {constructor(message:string,public status=40
 export async function hashPassword(password:string){const salt=randomBytes(16).toString('hex');const hash=await scrypt(password,salt,64) as Buffer;return `${salt}:${hash.toString('hex')}`;}
 export async function checkPassword(password:string,stored:string){const [salt,hex]=stored.split(':');if(!salt||!hex)return false;const hash=await scrypt(password,salt,64) as Buffer;const compare=Buffer.from(hex,'hex');return hash.length===compare.length&&timingSafeEqual(hash,compare);}
 export const digest=(s:string)=>createHash('sha256').update(s).digest('hex');
+export function sessionCookieSecure(appUrl=process.env.APP_URL,nodeEnv=process.env.NODE_ENV) {
+  if(nodeEnv!=='production')return false;
+  // A production build can run over plain HTTP on an explicitly configured local Docker origin.
+  // All remote origins (including misconfigured HTTP origins) retain Secure cookies.
+  try {
+    const origin=new URL(appUrl||'');
+    if(origin.protocol==='http:'&&['localhost','127.0.0.1','[::1]'].includes(origin.hostname))return false;
+  } catch {}
+  return true;
+}
 export async function createSession(db:DB,userId:number){const token=randomBytes(32).toString('base64url');await db.query("INSERT INTO sessions(token_hash,user_id,expires_at) VALUES($1,$2,now()+interval '7 days')",[digest(token),userId]);return token;}
 export async function sessionUser(db:DB,token:string|undefined):Promise<User|null>{if(!token||token.length>100)return null;return await one<User>(db,"SELECT u.user_id,u.username,u.full_name,u.phone,u.address,u.role FROM sessions s JOIN users u USING(user_id) WHERE token_hash=$1 AND expires_at>now()",[digest(token)])??null;}
 export function requireUser(user:User|null):User {if(!user)throw new AppError('กรุณาเข้าสู่ระบบ',401);return user;}
