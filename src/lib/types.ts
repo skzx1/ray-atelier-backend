@@ -8,12 +8,12 @@ export type Payment = {payment_id:number;amount_satang:number;payment_status:str
 export type Delivery = {delivery_status:string;delivery_method:string;scheduled_date:string;route:string|null;dropoff_point:string|null;shipped_at:string;received_at:string|null};
 export type Refund = {refund_id:number;amount_satang:number;refund_status:string;evidence_path:string|null;refunded_at:string|null};
 export type Notice = {notification_id:number;order_id:number;message:string;is_read:boolean;created_at:string};
-export type Settings = {shop_name:string;shop_description:string;bank_name:string;account_name:string;account_number:string;contact_phone:string;pickup_address:string;accepting_orders:boolean;demo_mode?:boolean};
+export type Settings = {shop_name:string;shop_description:string;bank_name:string;account_name:string;account_number:string;contact_phone:string;pickup_address:string;accepting_orders:boolean};
 export type Report = {received_satang:number;refunded_satang:number;net_cash_satang:number;pending_refund_satang:number;order_count:number;inventory:{species_name:string;status:string;fish_count:number}[]};
 export type OrderScope = 'all'|'payments'|'refunds';
 export type OrdersPage = {orders:Order[];total:number;page:number;page_size:number;pages:number};
 export type WorkQueue = {pending_payments:number;packing_orders:number;pending_refunds:number};
-export type Data = {user:User|null;catalog:Fish[];species:Species[];cart:Fish[];orders:Order[];notifications:Notice[];schedule:{schedule_date:string;is_available:boolean}[];settings:Settings;report:Report|null;inventory:Fish[];audit:{audit_id:number;full_name:string;entity_name:string;entity_id:number;action:string;created_at:string}[];local_demo:boolean;work_queue:WorkQueue|null};
+export type Data = {user:User|null;catalog:Fish[];species:Species[];cart:Fish[];orders:Order[];notifications:Notice[];schedule:{schedule_date:string;is_available:boolean}[];settings:Settings;report:Report|null;inventory:Fish[];audit:{audit_id:number;full_name:string;entity_name:string;entity_id:number;action:string;created_at:string}[];work_queue:WorkQueue|null};
 export const statusLabels:Record<string,string>={available:'พร้อมขาย',reserved:'ถูกจอง',sold:'ขายแล้ว',inactive:'พักการขาย',pending_payment:'รอชำระเงิน',paid:'ชำระแล้ว',packing:'กำลังแพ็ค',ready:'พร้อมส่งมอบ',shipping:'กำลังส่งมอบ',delivered:'ส่งมอบแล้ว',completed:'สำเร็จ',cancelled:'ยกเลิก',pending:'รอตรวจสอบ',verified:'ตรวจผ่าน',failed:'ไม่ผ่าน',handed_to_carrier:'ส่งให้ บขส. แล้ว',packed:'พร้อมรับที่ร้าน',healthy:'สุขภาพพร้อม',unfit:'สุขภาพไม่พร้อม'};
 export const methodLabels:Record<string,string>={pickup:'รับที่ร้าน',self_delivery:'คนขายจัดส่ง',bus:'ส่งผ่าน บขส.'};
 export const money=(n:number)=>new Intl.NumberFormat('th-TH',{style:'currency',currency:'THB',maximumFractionDigits:2}).format(n/100);

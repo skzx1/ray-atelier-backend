@@ -18,7 +18,7 @@ type Row=Record<string,any>;
 const orderSelect="SELECT o.*,to_char(o.requested_date,'YYYY-MM-DD') requested_date,u.full_name,u.phone FROM orders o JOIN users u ON u.user_id=o.customer_id";
 export function orderConditions(user:User|null,query:OrderQuery){
  const u=requireUser(user);if(query.scope!=='all')requireRole(u,'seller');
- const args:unknown[]=[],where:string[]=[];
+ const args:unknown[]=[],where:string[]=['o.archived_at IS NULL'];
  const param=(value:unknown)=>{args.push(value);return '$'+args.length;};
  if(u.role==='customer')where.push('o.customer_id='+param(u.user_id));
  if(query.scope==='payments')where.push("EXISTS(SELECT 1 FROM payments p WHERE p.order_id=o.order_id AND p.payment_status='pending')");
@@ -54,7 +54,7 @@ export class OrderQueries {
  async detail(user:User|null,orderId:unknown):Promise<Order>{
   const u=requireUser(user),order=id.parse(orderId);
   const args=u.role==='customer'?[order,u.user_id]:[order];
-  const o=await one<Order>(this.db,orderSelect+' WHERE o.order_id=$1'+(u.role==='customer'?' AND o.customer_id=$2':''),args);
+  const o=await one<Order>(this.db,orderSelect+' WHERE o.archived_at IS NULL AND o.order_id=$1'+(u.role==='customer'?' AND o.customer_id=$2':''),args);
   if(!o)throw new AppError('ไม่พบคำสั่งซื้อ',404);
   return (await hydrateOrders(this.db,[o]))[0];
  }

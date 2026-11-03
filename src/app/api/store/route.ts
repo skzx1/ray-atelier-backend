@@ -2,7 +2,6 @@ import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { database, one } from '@/lib/db';
 import { Store } from '@/lib/store';
-import {isDemoAccount} from '@/lib/demo';
 import { AppError, sameOrigin, sessionUser, sessionCookieSecure, registration, hashPassword, checkPassword, createSession, digest, rateLimit } from '@/lib/security';
 export const runtime='nodejs';
 export const dynamic='force-dynamic';
@@ -34,8 +33,7 @@ export async function POST(request:NextRequest){try{
   }else{
    const d=z.object({username:z.string().trim().toLowerCase().min(1).max(40),password:z.string().min(1).max(128)}).parse(b.data);
    await rateLimit(db,'username:'+d.username,15);
-   if(isDemoAccount(d.username)&&!(await store.settings()).demo_mode)throw new AppError('บัญชีทดลองใช้งานได้เฉพาะร้านสาธิต',403);
-   const u=await one<{user_id:number;password_hash:string}>(db,'SELECT user_id,password_hash FROM users WHERE username=$1',[d.username]);
+   const u=await one<{user_id:number;password_hash:string}>(db,"SELECT user_id,password_hash FROM users WHERE username=$1 AND archived_at IS NULL AND username NOT IN ('seller_demo','customer_demo','demo')",[d.username]);
    // Equal work even when the account does not exist.
    const valid=await checkPassword(d.password,u?.password_hash||'00000000000000000000000000000000:'+ '00'.repeat(64));
    if(!u||!valid)throw new AppError('ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง',401);userId=u.user_id;

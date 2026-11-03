@@ -10,7 +10,6 @@ COPY tsconfig.json ./
 COPY src ./src
 COPY scripts ./scripts
 COPY database ./database
-COPY fixtures ./fixtures
 RUN mkdir -p /app/.local-data && chown node:node /app/.local-data
 USER node
 CMD ["node", "scripts/container-init.mjs"]

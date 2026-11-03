@@ -1,6 +1,4 @@
 import { Pool, type PoolClient } from 'pg';
-import { mkdir } from 'node:fs/promises';
-import { dirname } from 'node:path';
 export type QueryResult<T=Record<string,unknown>> = {rows:T[];rowCount:number|null};
 export interface DB { query<T=Record<string,unknown>>(sql:string,args?:unknown[]):Promise<QueryResult<T>>; transaction<T>(fn:(tx:DB)=>Promise<T>):Promise<T> }
 class PgConnection implements DB {
@@ -24,13 +22,6 @@ export async function database():Promise<DB> {
       const pool=new Pool({connectionString:url.toString(),max:5,idleTimeoutMillis:10000,connectionTimeoutMillis:10000});
       pool.on('error',()=>console.error('Database connection interrupted'));
       return new PgConnection(pool);
-    }
-    if(process.env.LOCAL_DEMO==='1' && process.env.NODE_ENV!=='production' && !process.env.VERCEL) {
-      const {PGlite}=await import('@electric-sql/pglite');
-      const dataPath=process.env.LOCAL_DEMO_PATH||'.local-data/demo-db';
-      await mkdir(dirname(dataPath),{recursive:true});
-      const p=new PGlite(dataPath);
-      return pgliteAdapter(p);
     }
     throw new Error('DATABASE_NOT_CONFIGURED');
   })();

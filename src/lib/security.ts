@@ -19,7 +19,7 @@ export function sessionCookieSecure(appUrl=process.env.APP_URL,nodeEnv=process.e
   return true;
 }
 export async function createSession(db:DB,userId:number){const token=randomBytes(32).toString('base64url');await db.query("INSERT INTO sessions(token_hash,user_id,expires_at) VALUES($1,$2,now()+interval '7 days')",[digest(token),userId]);return token;}
-export async function sessionUser(db:DB,token:string|undefined):Promise<User|null>{if(!token||token.length>100)return null;return await one<User>(db,"SELECT u.user_id,u.username,u.full_name,u.phone,u.address,u.role FROM sessions s JOIN users u USING(user_id) WHERE token_hash=$1 AND expires_at>now()",[digest(token)])??null;}
+export async function sessionUser(db:DB,token:string|undefined):Promise<User|null>{if(!token||token.length>100)return null;return await one<User>(db,"SELECT u.user_id,u.username,u.full_name,u.phone,u.address,u.role FROM sessions s JOIN users u USING(user_id) WHERE token_hash=$1 AND expires_at>now() AND u.archived_at IS NULL AND u.username NOT IN ('seller_demo','customer_demo','demo')",[digest(token)])??null;}
 export function requireUser(user:User|null):User {if(!user)throw new AppError('กรุณาเข้าสู่ระบบ',401);return user;}
 export function requireRole(user:User|null,role:'customer'|'seller'):User {const u=requireUser(user);if(u.role!==role)throw new AppError('คุณไม่มีสิทธิ์ทำรายการนี้',403);return u;}
 export async function rateLimit(db:DB,bucket:string,limit=12) {

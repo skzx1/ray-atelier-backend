@@ -14,10 +14,7 @@
     "test": "tsx --test tests/*.test.ts",
     "db:migrate": "tsx scripts/database.ts migrate",
     "db:seed": "tsx scripts/database.ts seed",
-    "db:seller": "tsx scripts/database.ts seller",
-    "db:demo": "tsx scripts/seed-public-demo.ts",
-    "demo": "node scripts/local-demo.mjs",
-    "demo:public": "node scripts/public-demo-preview.mjs"
+    "db:seller": "tsx scripts/database.ts seller"
   },
   "dependencies": {
     "@electric-sql/pglite": "0.5.8",
