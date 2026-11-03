@@ -57,6 +57,15 @@ test('CSV includes every matching order, applies filters and requires seller acc
 test('CSV escapes quoted values and spreadsheet formula prefixes',()=>{
  assert.equal(csvCell('A "quote"'), '"A ""quote"""');assert.equal(csvCell('  =SUM(A1)'), '"\'  =SUM(A1)"');assert.equal(csvCell('@formula'),'"\'@formula"');assert.equal(csvCell('ordinary'),'"ordinary"');
 });
+test('print report includes all matching rows and exact totals, omits private fields and denies non-sellers',async()=>{
+ const all=await queries.report(seller);assert.equal(all.count,131);assert.equal(all.rows.length,131);assert.equal(all.total_satang,1399000);assert.equal(all.rows.at(-1)!.order_id,1);
+ assert.ok(all.rows.every(o=>!('phone' in o)&&!('shipping_address' in o)));
+ const filtered=await queries.report(seller,{status:'ready'});assert.equal(filtered.count,1);assert.equal(filtered.rows[0].order_id,3);assert.equal(filtered.total_satang,10000);
+ const none=await queries.report(seller,{q:'does-not-exist'});assert.equal(none.count,0);assert.equal(none.total_satang,0);
+ await assert.rejects(queries.report(a),{status:403});await assert.rejects(queries.report(null));
+ const archived=await db.query<{order_id:number}>('UPDATE orders SET archived_at=now() WHERE order_id=131 RETURNING order_id');
+ try{const active=await queries.report(seller);assert.equal(active.count,130);assert.equal(active.total_satang,1300000);}finally{await db.query('UPDATE orders SET archived_at=null WHERE order_id=$1',[archived.rows[0].order_id]);}
+});
 test('invalid page/filter/search input rejected instead of widening access',async()=>{
  for(const input of [{page:0},{page:-1},{page:1.5},{page:'not-a-number'},{page:1000001},{scope:'unknown'},{status:'unknown'},{scope:'all',status:'pending'},{scope:'refunds',status:'shipping'},{q:'x'.repeat(81)}])await assert.rejects(queries.list(seller,input));
 });

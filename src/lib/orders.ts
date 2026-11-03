@@ -1,7 +1,7 @@
 import {z} from 'zod';
 import {one,type DB} from './db';
 import {AppError,id,requireUser,requireRole} from './security';
-import {statusLabels,methodLabels,type User,type Order,type OrdersPage} from './types';
+import {statusLabels,methodLabels,type User,type Order,type OrdersPage,type OrderReport,type OrderReportRow} from './types';
 
 const statuses=['all','pending_payment','paid','packing','ready','shipping','delivered','completed','cancelled','pending'] as const;
 export const orderQuerySchema=z.object({
@@ -57,6 +57,11 @@ export class OrderQueries {
   const o=await one<Order>(this.db,orderSelect+' WHERE o.archived_at IS NULL AND o.order_id=$1'+(u.role==='customer'?' AND o.customer_id=$2':''),args);
   if(!o)throw new AppError('ไม่พบคำสั่งซื้อ',404);
   return (await hydrateOrders(this.db,[o]))[0];
+ }
+ async report(user:User|null,input:unknown={}):Promise<OrderReport>{
+  requireRole(user,'seller');const query=orderQuerySchema.parse(input),where=orderConditions(user,query);
+  const rows=(await this.db.query<OrderReportRow>('SELECT o.order_id,o.order_date,u.full_name,o.total_satang,o.order_status,o.receiving_method FROM orders o JOIN users u ON u.user_id=o.customer_id'+where.sql+' ORDER BY o.order_id DESC',where.args)).rows;
+  return {rows,count:rows.length,total_satang:rows.reduce((sum,o)=>sum+o.total_satang,0),filters:{scope:query.scope,status:query.status,q:query.q}};
  }
  async csv(user:User|null,input:unknown={}):Promise<string>{
   requireRole(user,'seller');const query=orderQuerySchema.parse(input),where=orderConditions(user,query);

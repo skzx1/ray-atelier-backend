@@ -2,6 +2,8 @@
 
 API ร้าน Ray Atelier ใช้ Next.js Route Handlers, TypeScript และ PostgreSQL
 
+ผู้ขายพิมพ์รายงานคำสั่งซื้อผ่าน GET /api/orders/report ได้ตามสถานะและคำค้น รวมทุกรายการที่ตรงเงื่อนไขโดยไม่แบ่งหน้าจอ และไม่รวมรายการที่เก็บประวัติ Session มีอายุ 30 วัน ต่ออายุรายวันเมื่อใช้งานผ่าน /api/store โดยคง HttpOnly และ Secure บน HTTPS การออกจากระบบเพิกถอน token ปัจจุบัน และการเปลี่ยนรหัสผ่านเพิกถอนทุก session
+
 ## เริ่มใช้งาน
 
 ตั้ง `DATABASE_URL` และ `APP_URL` ใน `.env.local` หรือ secret ของโฮสต์ แล้วรัน:

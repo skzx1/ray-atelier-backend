@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { database, one } from '@/lib/db';
 import { Store } from '@/lib/store';
-import { AppError, sameOrigin, sessionUser, sessionCookieSecure, registration, hashPassword, checkPassword, createSession, digest, rateLimit } from '@/lib/security';
+import { AppError, sameOrigin, sessionUser, sessionCookieOptions, refreshSession, registration, hashPassword, checkPassword, createSession, digest, rateLimit } from '@/lib/security';
 export const runtime='nodejs';
 export const dynamic='force-dynamic';
 const cookieName='ray_session';
@@ -16,7 +16,7 @@ function failure(error:unknown){
  console.error('Store request failed',{name:(error as Error)?.name,code:(error as {code?:string})?.code});
  return respond({error:'ทำรายการไม่สำเร็จ กรุณาลองใหม่'},500);
 }
-export async function GET(request:NextRequest){try{const db=await database();const store=new Store(db);await store.expire();const user=await sessionUser(db,request.cookies.get(cookieName)?.value);return respond(await store.state(user));}catch(error){return failure(error);}}
+export async function GET(request:NextRequest){try{const db=await database();const store=new Store(db);await store.expire();const token=request.cookies.get(cookieName)?.value;const user=await sessionUser(db,token);const res=respond(await store.state(user));if(user&&token&&await refreshSession(db,token))res.cookies.set(cookieName,token,sessionCookieOptions());return res;}catch(error){return failure(error);}}
 export async function POST(request:NextRequest){try{
  sameOrigin(request);if(Number(request.headers.get('content-length')||0)>16000)throw new AppError('คำขอมีขนาดใหญ่เกินไป',413);
  const raw=await request.text();if(raw.length>16000)throw new AppError('คำขอมีขนาดใหญ่เกินไป',413);
@@ -39,8 +39,8 @@ export async function POST(request:NextRequest){try{
    if(!u||!valid)throw new AppError('ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง',401);userId=u.user_id;
   }
   if(token)await db.query('DELETE FROM sessions WHERE token_hash=$1',[digest(token)]);
-  const newToken=await createSession(db,userId);const res=respond({ok:true});res.cookies.set(cookieName,newToken,{httpOnly:true,secure:sessionCookieSecure(),sameSite:'lax',path:'/',maxAge:604800});return res;
+  const newToken=await createSession(db,userId);const res=respond({ok:true});res.cookies.set(cookieName,newToken,sessionCookieOptions());return res;
  }
- if(b.action==='logout'){if(token)await db.query('DELETE FROM sessions WHERE token_hash=$1',[digest(token)]);const res=respond({ok:true});res.cookies.set(cookieName,'',{httpOnly:true,secure:sessionCookieSecure(),sameSite:'lax',path:'/',maxAge:0});return res;}
+ if(b.action==='logout'){if(token)await db.query('DELETE FROM sessions WHERE token_hash=$1',[digest(token)]);const res=respond({ok:true});res.cookies.set(cookieName,'',{...sessionCookieOptions(),maxAge:0});return res;}
  await store.expire();const result=await store.action(user,b.action,b.data);return respond({ok:true,...result});
  }catch(error){return failure(error);}}
